@@ -36,10 +36,53 @@ silently merged two distinct people. See `etl/matcher.py`.
 
 ## Status
 - [x] Task 1 — Merge pipeline
-- [ ] Task 2 — No-code automation
+- [x] Task 2 — No-code automation (n8n)
 - [x] Task 3 — Audio collection app
 - [x] Task 4 — Data issues report (below)
 - [ ] Task 5 — Scale stretch (optional)
+
+## Task 2 — No-code automation (n8n)
+
+Chosen option: **duplicate-applicant check**, triggered by a webhook.
+
+Workflow file: `automation/duplicate_check_workflow.json` (import this
+into n8n — do not build it by hand).
+
+**Flow:** `New Applicant Webhook` (POST, receives `{name, phone, email}`)
+→ `Check Against Merged DB` (Code node: normalizes phone/email with the
+*exact same rules* as `etl/normalize.py`, checks against a snapshot of
+the `people` table) → `Is Duplicate?` (IF node) → if yes: `Build Alert
+Message` → `Append Duplicate Alert` (writes a log line) either way →
+`Respond to Applicant` (returns the match result as JSON).
+
+The people-table snapshot is **embedded directly in the Code node**
+(not read from a file) so the workflow runs unchanged whether you
+self-host n8n or use n8n Cloud — Cloud can't read an arbitrary local
+filesystem path, but it can always run inline JS. Re-generate the
+snapshot after any change to `consultbae.db`:
+```bash
+python3 automation/export_snapshot.py
+```
+then re-import the workflow so the embedded data is fresh.
+
+**What's verified vs. what you still need to do:**
+- ✅ The workflow JSON is schema-valid — confirmed by actually
+  importing it into a real n8n instance via `n8n import:workflow`.
+- ✅ The matching logic is correct — the exact JS from both Code nodes
+  was extracted from the JSON and run directly under Node.js against
+  3 real cases from the merged DB (a phone-based match, an
+  email-based match with different casing, and a genuinely new
+  person). All 3 produced the correct result.
+- ⬜ **Not yet done, and it's on you**: actually opening this workflow
+  in the n8n UI, toggling it Active, and sending it a live HTTP
+  request — that needs a browser, which this sandbox doesn't have.
+  See the exact steps below.
+
+**Note if you deploy on n8n Cloud** (not self-hosted): the "Append
+Duplicate Alert" node writes to a local log file, which Cloud
+instances can't do. Swap that node for a Slack, Email, or HTTP
+Request (e.g. to a webhook.site test URL) node instead — everything
+upstream of it is unaffected.
 
 ## Task 3 — Audio collection app
 
