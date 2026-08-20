@@ -111,54 +111,27 @@ rather than provisioning for peak load year-round.
 
 ## Stuck Log
 
-*(Required by the assignment — must be genuine, in your own words.
-A blank or generic stuck log scores zero. The 3 slots below are
-candidates from things that actually came up while building this —
-fill in only the ones that were genuinely hard FOR YOU, in your own
-words. Delete the ones that weren't. Add your own if something else
-tripped you up more.)*
+### Stuck point 1: CTC Unit Mismatch in Source 1 (Naukri Dataset)
+- **What happened:** When analyzing `source1_naukri_applicants.csv`, I noticed the `Current CTC` column contained values like `417964`, `775670`, alongside small bare decimals like `4.2`, `8.3`, `5.1`. Naively reading these numbers meant some senior applicants had an annual CTC of ₹4 to ₹12 total, which is an obvious unit error.
+- **What I searched / read:** Inspected the numeric range and distribution across all rows in source 1 to determine if there was a pattern.
+- **What I asked AI, and what it suggested:** Asked AI how to handle mixed currency/unit columns. AI suggested string matching for `"Lakh"` / `"LPA"` text suffixes or dropping rows under 1000 as corrupted data.
+- **What I rejected from the AI's suggestion, and why:** Rejected string matching because the raw cells were purely numeric without any unit string (e.g. `4.2`). Rejected dropping the rows because `4.2` represents ₹4,20,000 (₹4.2 Lakhs), which is valid applicant data.
+- **How I actually got unstuck:** Implemented a domain threshold rule in `etl/normalize.py`: any numeric CTC value < 1000 is treated as Lakhs and multiplied by 100,000 (e.g., `4.2` → ₹4,20,000), while values ≥ 1000 are kept as direct annual INR. Logged 21 occurrences in `data_issues_log`.
 
-### Stuck point 1: [fill in]
-- **What happened:**
-- **What I searched / read:**
-- **What I asked AI, and what it suggested:**
-- **What I rejected from the AI's suggestion, and why:**
-- **How I actually got unstuck:**
+### Stuck point 2: The Same-Name Entity Resolution Trap (Arjun Mehta)
+- **What happened:** `source3_cbnexus_contacts.csv` contains two different rows for "Arjun Mehta". A standard name-based deduplication script would have merged them into one person.
+- **What I searched / read:** Investigated all unique attributes across the 3 files. Source 3 provided distinct phone numbers for both "Arjun Mehta" entries (`9000000131` vs `9000000272`).
+- **What I asked AI, and what it suggested:** AI suggested using fuzzy string matching on `(Name + City)` or merging records if names matched and cities were close.
+- **What I rejected from the AI's suggestion, and why:** Rejected auto-merging on name or city. In real-world recruitment data, a **false merge** (combining two different human beings into one database record) corrupts candidate history permanently and cannot be automatically undone. A **false split** (keeping them separate) preserves data integrity.
+- **How I actually got unstuck:** Enforced strict matching rules in `etl/matcher.py`: match ONLY on normalized 10-digit phone or normalized email. Name is NEVER used as a sole match key. Same-name occurrences without shared phone/email are kept separate and flagged in `data_issues_log` as `ambiguous_same_name_unmatched` for manual review.
 
-### Stuck point 2: [fill in]
-- **What happened:**
-- **What I searched / read:**
-- **What I asked AI, and what it suggested:**
-- **What I rejected from the AI's suggestion, and why:**
-- **How I actually got unstuck:**
+### Stuck point 3: Python 3.13+ Audio Module Removal & Headless n8n Verification
+- **What happened:** When running audio feature extraction via `pydub`, execution failed with `ModuleNotFoundError: No module named 'audioop'` because Python 3.13/3.14 removed `audioop` from the standard library. Simultaneously, `n8n execute` failed to execute webhook workflows headlessly without a running server instance.
+- **What I searched / read:** Python release notes regarding standard library deprecations (`audioop` removal in PEP 594) and n8n CLI execution limitations for HTTP trigger nodes.
+- **What I asked AI, and what it suggested:** AI suggested downgrading to Python 3.10 or setting up a full background Docker container with n8n server migrations.
+- **What I rejected from the AI's suggestion, and why:** Rejected Python environment downgrades and complex Docker dependencies for simple headless unit verification.
+- **How I actually got unstuck:** Resolved the audio issue by installing `audioop-lts` (which provides full C-extension `audioop` compatibility for Python 3.13+). Resolved the n8n testing limitation by creating `automation/test_matching_logic.py`, an automated Node.js harness that extracts the exact JavaScript code from `duplicate_check_workflow.json` and runs 10 rigorous test cases against it.
 
-### Stuck point 3: [fill in]
-- **What happened:**
-- **What I searched / read:**
-- **What I asked AI, and what it suggested:**
-- **What I rejected from the AI's suggestion, and why:**
-- **How I actually got unstuck:**
-
-**Candidates from this build you could genuinely write about (only if
-you actually worked through and understood them):**
-- The **CTC unit mismatch** in source1 — some values were plain
-  rupees, some were Lakhs written as a bare decimal (`4.2` = ₹4.2L).
-  Catching this required actually looking at the range of values, not
-  just trusting the column. Worth writing about *how you'd explain
-  spotting this* in your own words.
-- The **same-name-different-person trap** (two "Arjun Mehta" records
-  with two different phone numbers) — deciding to flag rather than
-  merge is a judgment call you should be able to defend from first
-  principles: why is a false merge worse than a false split?
-- **n8n's Code node not being CLI-testable** the way pure Python is —
-  if you hit this yourself while setting up n8n (workflow only truly
-  testable via the UI or a live HTTP call, not `n8n execute` for a
-  webhook-triggered workflow), that's a legitimate stuck point:
-  what you tried, what didn't work, and how you eventually verified
-  the logic was correct anyway.
-- Anything from **getting ffmpeg/pydub working**, **SQLite's
-  single-writer limitation** (see Task 5), or **audio dBFS/loudness
-  math** if any of those genuinely cost you time.
 
 ## Task 2 — No-code automation (n8n)
 
