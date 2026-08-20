@@ -39,12 +39,16 @@ TEST_CASES = [
      {"name": "Tanvi Gupta", "phone": "919000000254", "email": "x@x.com"}, True, "phone", 1),
     ("Bare 10-digit phone matches same person",
      {"name": "Tanvi Gupta", "phone": "9000000254", "email": "x@x.com"}, True, "phone", 1),
+    ("Phone with hyphens and spaces (+91-90000-00254) matches same person",
+     {"name": "Tanvi Gupta", "phone": "+91-90000-00254", "email": "nomatch@x.com"}, True, "phone", 1),
     ("No phone or email at all -> no match",
      {"name": "Nobody"}, False, None, None),
     ("Empty string phone/email -> no match",
      {"name": "Nobody", "phone": "", "email": ""}, False, None, None),
     ("Email matched case-insensitively with whitespace",
      {"name": "Arjun Mehta", "phone": "1234567890", "email": "  Arjun.Mehta77@MailTest.Example.ORG  "}, True, "email", 46),
+    ("Email uppercase and trimmed matches existing person (Tanvi Gupta)",
+     {"name": "Tanvi", "phone": "", "email": "  TANVI.GUPTA31@EXAMPLE.COM  "}, True, "email", 1),
     ("Same-name trap: the OTHER Arjun Mehta's phone must resolve to the OTHER person",
      {"name": "Arjun Mehta", "phone": "9000000272", "email": "totally.different@x.com"}, True, "phone", 41),
     ("Malformed short phone -> no crash, no match",
@@ -52,6 +56,7 @@ TEST_CASES = [
     ("Genuinely new person -> no match",
      {"name": "Zoya Kapoor", "phone": "9111111111", "email": "zoya.kapoor@newmail.com"}, False, None, None),
 ]
+
 
 
 def run_case(js_code, input_dict):

@@ -161,11 +161,11 @@ then re-import the workflow so the embedded data is fresh.
 - ✅ The workflow JSON is schema-valid — confirmed by actually
   importing it into a real n8n instance via `n8n import:workflow`
   (multiple times, including after edits).
-- ✅ The matching logic is correct — **10 automated test cases**
+- ✅ The matching logic is correct — **12 automated test cases**
   (`automation/test_matching_logic.py`) extract the exact JS from the
   workflow JSON's Code node and run it under Node.js: phone submitted
-  in all 4 raw formats seen in the source CSVs, missing/empty fields,
-  case-insensitive email matching, malformed input, a brand-new
+  in all raw formats seen in the source CSVs (including hyphens/spaces), missing/empty fields,
+  case-insensitive and whitespace-padded email matching, malformed input, a brand-new
   person, and — the important one — the two different real people
   both named "Arjun Mehta" each correctly resolve to their own
   distinct `person_id` via phone, never to each other. Run it
