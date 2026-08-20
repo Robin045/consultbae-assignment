@@ -66,14 +66,16 @@ CREATE TABLE data_issues_log (
 
 -- Task 3 (audio app) writes here
 CREATE TABLE audio_submissions (
-    submission_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-    person_id       INTEGER REFERENCES people(person_id),
-    name            TEXT,
-    phone           TEXT,
-    file_path       TEXT,
-    duration_sec    REAL,
-    sample_rate_hz  INTEGER,
-    bitrate_kbps    REAL,
-    loudness_db     REAL,
-    submitted_at    TEXT
+    submission_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id         INTEGER REFERENCES people(person_id),
+    name              TEXT,
+    phone             TEXT,
+    file_path         TEXT,
+    duration_sec      REAL,
+    sample_rate_hz    INTEGER,
+    bitrate_kbps      REAL,
+    loudness_db       REAL,
+    noise_floor_db    REAL,       -- bonus: rough noise-floor estimate
+    estimated_snr_db  REAL,       -- bonus: loudness - noise_floor
+    submitted_at      TEXT
 );
