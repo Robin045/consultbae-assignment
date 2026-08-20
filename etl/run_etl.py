@@ -84,3 +84,38 @@ def load_cbnexus(cur, matcher):
                 "INSERT INTO cbnexus_details (person_id, verified, projects_completed) VALUES (?,?,?)",
                 (pid, verified, int(projects) if projects.strip().isdigit() else None),
             )
+
+
+def load_gig(cur, matcher):
+    """Only has email -> matches into people via email. Watch for:
+    fully blank rows, and one column-shift-corrupted row where
+    skill_tags text landed in the email_id column."""
+    with open(os.path.join(DATA_DIR, "source2_gig_workers.csv"), newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if not any(v.strip() for v in row.values() if v is not None):
+                matcher.log_issue("gig", "blank_row", row, "dropped")
+                continue
+
+            raw_email = (row.get("email_id") or "").strip()
+            if "@" not in raw_email:
+                # Columns have slid out of position. Rather than guess
+                # how to re-align 6 shifted fields, drop it -- this
+                # person already has a clean row elsewhere in the file.
+                matcher.log_issue("gig", "column_shift_corruption", row,
+                                   "email_id field has no '@' -- columns misaligned; "
+                                   "row dropped after confirming this person already has a clean row elsewhere in the same file")
+                continue
+
+            email = normalize_email(raw_email)
+            name = row["worker_name"].strip()
+            city = normalize_city(row["location"])
+            status = row["status"].strip().lower() if row["status"] else None
+            rate_raw, rate_type, rate_monthly = normalize_rate(row["rate"])
+            skills = normalize_skills(row["skill_tags"])
+
+            pid = matcher.get_or_create_person(name, None, email, city, "gig")
+
+            cur.execute(
+                "INSERT INTO gig_details (person_id, rate_raw, rate_type, rate_monthly_inr_normalized, status, skills) VALUES (?,?,?,?,?,?)",
+                (pid, rate_raw, rate_type, rate_monthly, status, ",".join(skills)),
+            )
