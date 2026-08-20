@@ -119,3 +119,48 @@ def load_gig(cur, matcher):
                 "INSERT INTO gig_details (person_id, rate_raw, rate_type, rate_monthly_inr_normalized, status, skills) VALUES (?,?,?,?,?,?)",
                 (pid, rate_raw, rate_type, rate_monthly, status, ",".join(skills)),
             )
+
+
+def main():
+    if os.path.exists(DB_PATH):
+        os.remove(DB_PATH)
+    conn = sqlite3.connect(DB_PATH)
+    with open(os.path.join(ROOT, "db", "schema.sql")) as f:
+        conn.executescript(f.read())
+    cur = conn.cursor()
+    matcher = PersonMatcher(cur)
+
+    load_naukri(cur, matcher)
+    conn.commit()
+    load_cbnexus(cur, matcher)
+    conn.commit()
+    load_gig(cur, matcher)
+    conn.commit()
+
+    matcher.flag_unmatched_name_collisions()
+    conn.commit()
+
+    cur.execute("SELECT COUNT(*) FROM people")
+    total = cur.fetchone()[0]
+    cur.execute("""
+        SELECT p.person_id, GROUP_CONCAT(DISTINCT sr.source)
+        FROM people p JOIN source_records sr ON p.person_id = sr.person_id
+        GROUP BY p.person_id
+    """)
+    rows = cur.fetchall()
+    multi = sum(1 for r in rows if len(set(r[1].split(","))) > 1)
+
+    cur.execute("SELECT COUNT(*) FROM data_issues_log")
+    issues = cur.fetchone()[0]
+
+    print(f"Total unique people after merge : {total}")
+    print(f"  -> appear in 2+ sources       : {multi}")
+    print(f"  -> appear in only 1 source    : {total - multi}")
+    print(f"Data issues logged              : {issues}")
+    print(f"\nDone. DB written to {DB_PATH}")
+
+    conn.close()
+
+
+if __name__ == "__main__":
+    main()
