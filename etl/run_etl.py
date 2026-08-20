@@ -59,3 +59,28 @@ def load_naukri(cur, matcher):
                     (pid, float(row["Experience (Years)"]) if row["Experience (Years)"] else None,
                      ctc_val, ctc_note, date_val, ",".join(skills)),
                 )
+
+
+def load_cbnexus(cur, matcher):
+    """Has phone -> matches into people created from source1 via phone.
+    Watch for: an embedded duplicate header row mid-file (classic sign
+    of two files concatenated without stripping the second header)."""
+    with open(os.path.join(DATA_DIR, "source3_cbnexus_contacts.csv"), newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["Name"].strip() == "Name" and row["Phone Number"].strip() == "Phone Number":
+                matcher.log_issue("cbnexus", "embedded_header_row", row,
+                                   "skipped -- not real data, duplicate header row")
+                continue
+
+            name = row["Name"].strip()
+            phone = normalize_phone(row["Phone Number"])
+            city = normalize_city(row["City"])
+            verified = normalize_verified(row["Verified"])
+            projects = row["Projects Completed"]
+
+            pid = matcher.get_or_create_person(name, phone, None, city, "cbnexus")
+
+            cur.execute(
+                "INSERT INTO cbnexus_details (person_id, verified, projects_completed) VALUES (?,?,?)",
+                (pid, verified, int(projects) if projects.strip().isdigit() else None),
+            )
