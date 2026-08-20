@@ -12,8 +12,12 @@ import os
 import uuid
 import streamlit as st
 
-from audio_utils import extract_features
-from db import get_connection, find_or_create_person, save_submission, list_submissions, AUDIO_DIR
+try:
+    from audio_utils import extract_features
+    from db import get_connection, find_or_create_person, save_submission, list_submissions, AUDIO_DIR
+except ImportError:
+    from app.audio_utils import extract_features
+    from app.db import get_connection, find_or_create_person, save_submission, list_submissions, AUDIO_DIR
 
 st.set_page_config(page_title="ConsultBae Audio Collector", page_icon="🎙️")
 st.title("🎙️ Mini Audio Collection App")
