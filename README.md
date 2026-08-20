@@ -37,9 +37,37 @@ silently merged two distinct people. See `etl/matcher.py`.
 ## Status
 - [x] Task 1 — Merge pipeline
 - [ ] Task 2 — No-code automation
-- [ ] Task 3 — Audio collection app
+- [x] Task 3 — Audio collection app
 - [x] Task 4 — Data issues report (below)
 - [ ] Task 5 — Scale stretch (optional)
+
+## Task 3 — Audio collection app
+
+```bash
+# from repo root, after Task 1's DB exists (python3 -m etl.run_etl)
+cd app
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
+Needs `ffmpeg` on the system PATH (used by `pydub` to decode any
+uploaded format — WAV/MP3/OGG/M4A/WebM — into raw samples).
+
+- **Submit tab**: enter name + phone, then either record in-browser
+  (`st.audio_input`, native mic capture, no extra JS needed) or upload
+  a file. On submit: the audio is saved to `audio_data/` (gitignored),
+  features are extracted (`app/audio_utils.py`), and a `people` row is
+  looked up-or-created by **normalized phone** — the exact same
+  matching rule as Task 1, using the same `etl/normalize.py` function
+  — so a person who both applied via Naukri and submits audio here
+  becomes one merged person, not two.
+- **View Submissions tab**: every submission with a play button and
+  its extracted duration / sample rate / bitrate / loudness, plus the
+  bonus noise-floor / estimated-SNR figures.
+- Extraction logic and its reasoning (why bitrate is computed from
+  file size rather than a fixed PCM formula, why loudness is dBFS,
+  what the bonus SNR estimate actually measures) is documented in
+  `app/audio_utils.py` and was verified against a synthetic 440Hz test
+  tone before being wired into the app.
 
 ---
 
