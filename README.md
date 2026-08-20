@@ -38,5 +38,52 @@ silently merged two distinct people. See `etl/matcher.py`.
 - [x] Task 1 — Merge pipeline
 - [ ] Task 2 — No-code automation
 - [ ] Task 3 — Audio collection app
-- [ ] Task 4 — Data issues report
+- [x] Task 4 — Data issues report (below)
 - [ ] Task 5 — Scale stretch (optional)
+
+---
+
+## Task 4 — Data Issues Report
+
+Two kinds of problems were in this data: things wrong on **every row of a
+column** (fixed by normalizing that column across the board) and things
+wrong on **specific rows** (fixed/flagged individually — these are the
+ones counted below, and every one of them is also logged in the
+`data_issues_log` table by the pipeline itself, so it's queryable, not
+just asserted here).
+
+### A. Column-wide formatting problems (fixed by normalization, applies to most/all rows)
+
+| # | Problem | Example | Fix |
+|---|---|---|---|
+| 1 | **Phone numbers in 4 different formats** across source1 & source3 | `+919000000254`, `9000000237`, `09000000287`, `919000000231`, `+91-9000000131` | Strip all non-digits, keep last 10 digits. Used as the primary cross-source match key. |
+| 2 | **City names inconsistent** — case, trailing spaces, and naming variants | `GURGAON` / `Gurgaon` / `gurugram ` / `Gurugram`; `Delhi` / `New Delhi` / `new delhi` / `Delhi NCR` | Trimmed + title-cased for display. Deliberately did **not** force-merge Gurgaon↔Gurugram or the Delhi variants into one canonical label — that's a real-world naming ambiguity (Gurgaon was officially renamed Gurugram; "Delhi NCR" is a broader region than "Delhi"), and silently collapsing it would hide information rather than fix a typo. Left as a judgment call for whoever consumes the city field downstream. |
+| 3 | **Applied Date in 4 different formats**, same column | `24-07-2026` (DD-MM-YYYY), `2026-08-08` (YYYY-MM-DD), `7 Jul 2026`, `07/13/2026` (MM/DD/YYYY — day=13 proves it's US-format, since no month 13 exists) | Parsed with format-detection (tries each known format in order) → stored as ISO `YYYY-MM-DD`. |
+| 4 | **Rate column mixes hourly and monthly pay** in the gig-worker file | `1415/hr` vs `15k/month` | Normalized both to an estimated monthly ₹ figure, assuming 8 hrs/day × 22 working days/month (stated here since it's an assumption, not a fact from the data). |
+| 5 | **Skill tags inconsistent casing/spacing** | `n8n` vs `N8N`; extra spaces after commas | Lowercased, trimmed, deduped before storing. |
+| 6 | **Status/Verified columns inconsistent casing & vocabulary** | `Active`/`ACTIVE`/`active`; `Y`/`yes`/`No` | Status lowercased; Verified collapsed to a strict `Y`/`N`. |
+
+### B. Row-level problems (individually caught, logged, counted)
+
+| # | Problem | Count | What was done |
+|---|---|---|---|
+| 1 | **CTC unit mismatch** — `Current CTC` silently mixes plain rupees (`417964`) with annual **Lakhs** written as a bare decimal (`4.2` = ₹4.2 Lakh = ₹4,20,000) | **21 rows** | Any value < 1000 is treated as Lakhs and ×100000. This is the most dangerous issue in the set — read naively, it looks like some applicants have a CTC of ₹4 to ₹12, which is absurd, but easy to miss if you don't sanity-check the range. |
+| 2 | **Within-file duplicate person** (source1) — same person appears twice in the *same* file | 2 cases | `Rohit Verma` / `R. Verma` — identical phone+email, just an abbreviated name on the second entry. `Nikhil Chopra` — identical phone, two different email addresses (`nikhil.chopra70@…` vs `alt.nikhil.chopra70@…`, likely a second application from an alt email). Both merged into one person; skills unioned across the two rows rather than picking one arbitrarily. |
+| 3 | **Embedded duplicate header row** (source3) — the literal header text (`Name,Phone Number,City,Verified,Projects Completed`) reappears as a *data row* partway through the file | 1 row | Classic sign of two exports concatenated without stripping the second header. Detected (row where every field equals its own column name) and skipped — otherwise it would have created a fake "person" named `Name`. |
+| 4 | **Blank row** (source2) — a row with every field empty | 1 row | Dropped. |
+| 5 | **Column-shift corruption** (source2) — one row's fields are shifted one position left, so skill-tag text (`react, javascript, mysql`) lands in the `email_id` column and the real email lands in `worker_name`, etc. | 1 row | Detected via a sanity check (`email_id` must contain `@`) and dropped — safe to drop because the same person (`Isha Chopra`) already has one clean, correctly-formed row elsewhere in the same file, so no information was lost. |
+| 6 | **Ambiguous same-name people with no shared phone/email** — after matching, some `full_name` values still point at 2+ different `person_id`s with nothing in common to merge them on | 4 name-clusters, 9 `person_id`s total (`Arjun Mehta` ×3, `Deepak Nair` ×2, `Karan Chopra` ×2, `Vikram Mehta` ×2) | **Not merged.** For `Arjun Mehta` specifically this is provably correct: source3 has two "Arjun Mehta" rows with *two different phone numbers* — genuinely two different people who happen to share a name. Rather than guess (which risks a false merge — silently corrupting the data by combining two real people into one), these are logged as `ambiguous_same_name_unmatched` for a human to review. |
+
+### Suspicious-but-unfixed observation
+Email domains across source1/source2 vary oddly between `example.com`,
+`example.in`, and `mailtest.example.org` for what look like otherwise
+normal records — consistent with intentionally-fictional test data
+(per the assignment's note that "all data is fictional"), not treated
+as an error since it doesn't affect matching or merging.
+
+### Result
+Total rows across the 3 raw files after removing header/blank/corrupt
+rows: **102**. These resolve to **60 unique people** — 25 of whom were
+successfully matched across 2+ sources via phone or email, 35 who
+appear in only one source (including the 9 people caught in the
+same-name-ambiguity flag above, since they were *not* cross-matched).
