@@ -67,16 +67,28 @@ then re-import the workflow so the embedded data is fresh.
 
 **What's verified vs. what you still need to do:**
 - ✅ The workflow JSON is schema-valid — confirmed by actually
-  importing it into a real n8n instance via `n8n import:workflow`.
-- ✅ The matching logic is correct — the exact JS from both Code nodes
-  was extracted from the JSON and run directly under Node.js against
-  3 real cases from the merged DB (a phone-based match, an
-  email-based match with different casing, and a genuinely new
-  person). All 3 produced the correct result.
-- ⬜ **Not yet done, and it's on you**: actually opening this workflow
-  in the n8n UI, toggling it Active, and sending it a live HTTP
-  request — that needs a browser, which this sandbox doesn't have.
-  See the exact steps below.
+  importing it into a real n8n instance via `n8n import:workflow`
+  (multiple times, including after edits).
+- ✅ The matching logic is correct — **10 automated test cases**
+  (`automation/test_matching_logic.py`) extract the exact JS from the
+  workflow JSON's Code node and run it under Node.js: phone submitted
+  in all 4 raw formats seen in the source CSVs, missing/empty fields,
+  case-insensitive email matching, malformed input, a brand-new
+  person, and — the important one — the two different real people
+  both named "Arjun Mehta" each correctly resolve to their own
+  distinct `person_id` via phone, never to each other. Run it
+  yourself: `python3 automation/test_matching_logic.py`.
+- ⬜ **Genuinely not done, and only you can do it**: opening this
+  workflow in a live n8n instance, toggling it Active, and sending it
+  one real HTTP request end-to-end. I tried to do this myself several
+  ways (n8n's REST API via curl, to avoid needing a browser) but hit a
+  hard wall specific to my sandbox: n8n's own startup (DB migrations)
+  takes longer than a single command in my environment is allowed to
+  run, and background processes here don't survive between commands
+  — so the server always got killed mid-boot before a request could
+  reach it. This isn't a workflow-design problem, it's an environment
+  problem on my end. On your own machine this will just work — see
+  the exact steps below, it's a 5-minute, one-time thing.
 
 **Note if you deploy on n8n Cloud** (not self-hosted): the "Append
 Duplicate Alert" node writes to a local log file, which Cloud
