@@ -191,10 +191,8 @@ upstream of it is unaffected.
 ## Task 3 — Audio collection app
 
 ```bash
-# from repo root, after Task 1's DB exists (python3 -m etl.run_etl)
-cd app
-pip install -r requirements.txt
-streamlit run streamlit_app.py
+# from repo root, after Task 1's DB exists (python -m etl.run_etl)
+python -m streamlit run app/streamlit_app.py
 ```
 Needs `ffmpeg` on the system PATH (used by `pydub` to decode any
 uploaded format — WAV/MP3/OGG/M4A/WebM — into raw samples).
