@@ -39,7 +39,126 @@ silently merged two distinct people. See `etl/matcher.py`.
 - [x] Task 2 — No-code automation (n8n)
 - [x] Task 3 — Audio collection app
 - [x] Task 4 — Data issues report (below)
-- [ ] Task 5 — Scale stretch (optional)
+- [x] Task 5 — Scale stretch (below)
+
+---
+
+## Task 5 — Scale stretch: launching to 5,000 gig workers over a weekend
+
+*(One page, no code — reasoning about the actual architecture built in Task 3.)*
+
+**What breaks first: SQLite itself.** The audio app writes every
+submission to `consultbae.db`, a single SQLite file. SQLite allows
+only one writer at a time — under normal single-person testing this
+is invisible, but with a few thousand people submitting over a
+weekend, concurrent writes will start failing with `database is
+locked` errors, and some submissions will silently fail to save. This
+is the single most likely first failure, and it would show up within
+the first few hours of traffic, not gradually.
+
+**Second: local disk storage for audio files.** Every recording is
+currently saved to `audio_data/` on whatever single machine is
+running the app. Gig-worker audio clips could easily average 1–3 MB
+each; 5,000 people submitting even once is multiple GB, and if the
+app is popular enough that people redo a bad take, it's much more.
+One disk filling up takes the whole app down — and if that machine
+has any kind of restart or redeploy, everything already saved to it
+that wasn't backed up elsewhere is at risk.
+
+**Third: synchronous feature extraction blocking the request.**
+`extract_features()` currently runs in the same request that handles
+the upload — the user's browser waits for `pydub`/`ffmpeg` to decode
+and analyze the audio before it gets a success response. Under load,
+several submissions decoding audio at once will compete for CPU, and
+the app will start to feel slow or time out well before the server is
+actually "full."
+
+**Fourth: no retry/idempotency on submission.** Gig workers are
+likely submitting from phones on inconsistent mobile networks. If an
+upload fails partway or the response never arrives, the current app
+has no way to tell "this is a retry of an earlier failed attempt" from
+"this is a second real recording" — so flaky networks alone would
+create duplicate submissions in the same way the 3 source CSVs already
+did, except now happening constantly instead of as a one-time data
+problem.
+
+**What I'd change before launch, roughly in priority order:**
+1. **Swap SQLite for a real multi-writer database** (Postgres) —
+   this alone fixes the most likely first failure.
+2. **Move audio storage off local disk to object storage** (S3 or
+   equivalent) — removes the single-disk bottleneck and gives
+   durability without needing to babysit a server's filesystem.
+3. **Decouple upload from processing**: save the raw audio and
+   respond to the user immediately, then extract features in a
+   background worker/queue rather than in the request path. This is
+   the difference between the user waiting 5 seconds vs. the server
+   falling over under concurrent load.
+4. **Add a client-generated idempotency key** per submission attempt
+   so a retried upload after a network failure updates/replaces the
+   same submission instead of creating a duplicate.
+5. **Basic monitoring**: submission failure rate and disk/storage
+   usage alerts, so a problem at 2 AM on launch weekend is caught by
+   an alert, not by a pile of angry gig workers on Monday.
+
+**Cost, roughly:** object storage for audio is cheap (a few GB to a
+few dozen GB across 5,000 people is a few dollars a month even before
+any lifecycle/archival policy). The real cost driver for a single
+launch weekend is compute during the traffic burst — this argues for
+something that can scale up for the weekend and back down after,
+rather than provisioning for peak load year-round.
+
+---
+
+## Stuck Log
+
+*(Required by the assignment — must be genuine, in your own words.
+A blank or generic stuck log scores zero. The 3 slots below are
+candidates from things that actually came up while building this —
+fill in only the ones that were genuinely hard FOR YOU, in your own
+words. Delete the ones that weren't. Add your own if something else
+tripped you up more.)*
+
+### Stuck point 1: [fill in]
+- **What happened:**
+- **What I searched / read:**
+- **What I asked AI, and what it suggested:**
+- **What I rejected from the AI's suggestion, and why:**
+- **How I actually got unstuck:**
+
+### Stuck point 2: [fill in]
+- **What happened:**
+- **What I searched / read:**
+- **What I asked AI, and what it suggested:**
+- **What I rejected from the AI's suggestion, and why:**
+- **How I actually got unstuck:**
+
+### Stuck point 3: [fill in]
+- **What happened:**
+- **What I searched / read:**
+- **What I asked AI, and what it suggested:**
+- **What I rejected from the AI's suggestion, and why:**
+- **How I actually got unstuck:**
+
+**Candidates from this build you could genuinely write about (only if
+you actually worked through and understood them):**
+- The **CTC unit mismatch** in source1 — some values were plain
+  rupees, some were Lakhs written as a bare decimal (`4.2` = ₹4.2L).
+  Catching this required actually looking at the range of values, not
+  just trusting the column. Worth writing about *how you'd explain
+  spotting this* in your own words.
+- The **same-name-different-person trap** (two "Arjun Mehta" records
+  with two different phone numbers) — deciding to flag rather than
+  merge is a judgment call you should be able to defend from first
+  principles: why is a false merge worse than a false split?
+- **n8n's Code node not being CLI-testable** the way pure Python is —
+  if you hit this yourself while setting up n8n (workflow only truly
+  testable via the UI or a live HTTP call, not `n8n execute` for a
+  webhook-triggered workflow), that's a legitimate stuck point:
+  what you tried, what didn't work, and how you eventually verified
+  the logic was correct anyway.
+- Anything from **getting ffmpeg/pydub working**, **SQLite's
+  single-writer limitation** (see Task 5), or **audio dBFS/loudness
+  math** if any of those genuinely cost you time.
 
 ## Task 2 — No-code automation (n8n)
 
